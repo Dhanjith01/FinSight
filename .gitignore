@@ -1,0 +1,88 @@
+# Byte-compiled / optimized / cached files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+sdist/
+wheels/
+wheelhouse/
+*.egg
+*.egg-info/
+.installed.cfg
+MANIFEST
+
+# Virtual environments / conda
+.venv/
+venv/
+env/
+ENV/
+.python-version
+.conda/
+
+# Testing, coverage, linting, type checking
+.pytest_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.cache/
+.mypy_cache/
+.dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Vector stores / generated indexes (rebuildable from data/raw_pdf)
+chroma/
+.chroma/
+chroma_db/
+faiss_index/
+*.faiss
+*.index
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.joblib
+
+# Logs and local databases
+*.log
+logs/
+*.sqlite
+*.sqlite3
+*.db
+
+# Model / dataset caches
+/.cache/huggingface/
+/.huggingface/
+/.model_cache/
+data/processed/
+data/embeddings/
+
+# Editors and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
