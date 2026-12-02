@@ -1,6 +1,6 @@
 """Semantic Markdown chunker.
 
-Implements :class:`ingestion.chunking.interface.BaseChunker` by splitting
+Implements :class:`ingestion.chunker.interface.BaseChunker` by splitting
 Markdown content on semantic boundaries detected with an embedding model.
 """
 
