@@ -1,6 +1,6 @@
 """Azure AI Search index management implementation.
 
-Implements :class:`vectorstore.index_interface.BaseIndexManager` by creating
+Implements :class:`vectorstore.index.index_interface.BaseIndexManager` by creating
 (or updating) an Azure AI Search index with metadata and vector fields.
 """
 
@@ -20,7 +20,7 @@ from azure.search.documents.indexes.models import (
     VectorSearchProfile,
 )
 
-from vectorstore.index_interface import BaseIndexManager
+from vectorstore.index.index_interface import BaseIndexManager
 
 __all__ = ["AzureAISearchIndexManager"]
 

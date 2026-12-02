@@ -1,6 +1,6 @@
 """Azure AI Search retriever implementation.
 
-Implements :class:`vectorstore.retrieve_interface.BaseRetriever` with a thin
+Implements :class:`vectorstore.retrieve.retrieve_interface.BaseRetriever` with a thin
 wrapper around an Azure Search client.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from vectorstore.retrieve_interface import BaseRetriever
+from vectorstore.retrieve.retrieve_interface import BaseRetriever
 
 __all__ = ["AzureAISearchRetriever"]
 

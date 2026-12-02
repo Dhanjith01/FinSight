@@ -14,12 +14,15 @@ Three contracts, each with one Azure AI Search implementation:
 
 ```
 vectorstore/
-├── index_interface.py             # BaseIndexManager — index creation contract
-├── store_interface.py             # BaseVectorStore — upload contract
-├── retrieve_interface.py          # BaseRetriever — retrieval contract
-├── azure_ai_search_index_manager.py # AzureAISearchIndexManager
-├── azure_ai_search_vector_store.py  # AzureAISearchVectorStore
-└── azure_ai_search_retriever.py     # AzureAISearchRetriever
+├── index/
+│   ├── index_interface.py             # BaseIndexManager — index creation contract
+│   └── azure_ai_search_index_manager.py # AzureAISearchIndexManager
+├── store/
+│   ├── store_interface.py             # BaseVectorStore — upload contract
+│   └── azure_ai_search_vector_store.py  # AzureAISearchVectorStore
+└── retrieve/
+    ├── retrieve_interface.py          # BaseRetriever — retrieval contract
+    └── azure_ai_search_retriever.py   # AzureAISearchRetriever
 ```
 
 ## Usage
@@ -27,9 +30,9 @@ vectorstore/
 ```python
 from ingestion.chunker.semantic_chunker import SemanticMarkdownChunker
 from langchain_huggingface import HuggingFaceEmbeddings
-from vectorstore.azure_ai_search_index_manager import AzureAISearchIndexManager
-from vectorstore.azure_ai_search_retriever import AzureAISearchRetriever
-from vectorstore.azure_ai_search_vector_store import AzureAISearchVectorStore
+from vectorstore.index.azure_ai_search_index_manager import AzureAISearchIndexManager
+from vectorstore.retrieve.azure_ai_search_retriever import AzureAISearchRetriever
+from vectorstore.store.azure_ai_search_vector_store import AzureAISearchVectorStore
 
 AzureAISearchIndexManager().create_index(
     endpoint="https://<service>.search.windows.net",
@@ -68,13 +71,13 @@ for result in results:
 
 ## Interfaces
 
-### `index_interface.py` — `BaseIndexManager`
+### `index/index_interface.py` — `BaseIndexManager`
 
 | Method | Signature | Returns |
 | --- | --- | --- |
 | `create_index` | `(endpoint: str, api_key: str, index_name: str, embedding_dimensions: int = 1536)` | `None` |
 
-### `store_interface.py` — `BaseVectorStore`
+### `store/store_interface.py` — `BaseVectorStore`
 
 | Method | Signature | Returns |
 | --- | --- | --- |
@@ -83,7 +86,7 @@ for result in results:
 `chunks` and `embeddings` are intentionally untyped, so any chunk objects with a
 `page_content` attribute and any embedding model with `embed_query()` work.
 
-### `retrieve_interface.py` — `BaseRetriever`
+### `retrieve/retrieve_interface.py` — `BaseRetriever`
 
 | Method | Signature | Returns |
 | --- | --- | --- |
@@ -123,8 +126,8 @@ It then calls `client.upload_documents(...)` and prints
 
 The index is created by `AzureAISearchIndexManager` (see above); it must exist
 before the first upload. The `content_vector` dimension must match the embedding
-model (for example 384
-for `all-MiniLM-L6-v2`, 1536 for `text-embedding-ada-002`).
+model (for example 384 for `all-MiniLM-L6-v2`, 1536 for
+`text-embedding-ada-002`).
 
 ### `AzureAISearchRetriever`
 
@@ -160,7 +163,7 @@ upload through these contracts.
 
 | Package | Used by |
 | --- | --- |
-| `azure-search-documents` | `SearchClient` (both implementations) |
+| `azure-search-documents` | `SearchClient` / `SearchIndexClient` (all implementations) |
 | `azure-core` | `AzureKeyCredential` |
 
 Embeddings are not provided by this folder. Supply any model exposing

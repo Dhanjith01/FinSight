@@ -1,6 +1,6 @@
 """Azure AI Search vector store implementation.
 
-Implements :class:`vectorstore.store_interface.BaseVectorStore` using an Azure AI
+Implements :class:`vectorstore.store.store_interface.BaseVectorStore` using an Azure AI
 Search index with a vector field for chunk embeddings.
 """
 
@@ -11,7 +11,7 @@ import uuid
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 
-from vectorstore.store_interface import BaseVectorStore
+from vectorstore.store.store_interface import BaseVectorStore
 
 __all__ = ["AzureAISearchVectorStore"]
 
