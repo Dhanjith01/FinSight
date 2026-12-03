@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AI-powered investor intelligence: ingest corporate reports, extract financial KPIs and interrogate the data with an AI analyst.">
+    <meta name="color-scheme" content="dark">
+    <title>Investor Intelligence · AI Financial Analyst</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+{% macro kpi_card(metrics, kind, title, subtitle, field, icon) %}
+    {% set ns = namespace(has=false) %}
+    <article class="kpi-card kpi-card--{{ kind }}" data-kpi="{{ kind }}">
+        <header class="kpi-card-header">
+            <div class="kpi-info">
+                <h3 class="kpi-title">{{ title }}</h3>
+                <p class="kpi-subtitle">{{ subtitle }}</p>
+            </div>
+            <span class="kpi-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">{{ icon | safe }}</svg>
+            </span>
+        </header>
+
+        <div class="kpi-values">
+            {% for row in metrics %}
+                {% if row[field] %}
+                    {% set ns.has = true %}
+                    <div class="kpi-value-row">
+                        <div class="kpi-value-head">
+                            <span class="company-chip">
+                                <span class="company-avatar" aria-hidden="true">{{ (row.company or '?')[:2] | upper }}</span>
+                                <span class="company-name">{{ row.company or 'Unknown' }}</span>
+                                {% if row.year %}<span class="year-chip">{{ row.year }}</span>{% endif %}
+                            </span>
+                            <span class="kpi-number">{{ row[field] }}</span>
+                        </div>
+                        <div class="kpi-bar" aria-hidden="true">
+                            <span class="kpi-bar-fill"></span>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+
+            {% if not ns.has %}
+                <p class="kpi-empty">No data reported for this metric.</p>
+            {% endif %}
+        </div>
+    </article>
+{% endmacro %}
+
+<div class="dashboard-wrapper" id="dashboardWrapper">
+    <!-- ── Left rail ─────────────────────────────────────────────────────── -->
+    <aside class="sidebar">
+        <div class="logo-section">
+            <div class="logo-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 18V9"/>
+                    <path d="M10 18V5"/>
+                    <path d="M16 18v-6"/>
+                    <path d="M22 18H2"/>
+                </svg>
+            </div>
+            <div class="logo-copy">
+                <span class="logo-text">Investor Intelligence</span>
+                <span class="logo-sub">AI research terminal</span>
+            </div>
+        </div>
+
+        <!-- Ingestion -->
+        <div class="uploader-card" id="dropzone" role="button" tabindex="0"
+             aria-label="Upload a PDF financial report"
+             aria-describedby="uploaderHelp">
+            <div class="uploader-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 16V4"/>
+                    <path d="M7 9l5-5 5 5"/>
+                    <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+                </svg>
+            </div>
+            <div class="uploader-title">Ingest a report</div>
+            <div class="uploader-desc" id="uploaderHelp">Drag &amp; drop or browse a PDF 10-K / 10-Q</div>
+        </div>
+        <input type="file" id="fileInput" class="file-input" accept=".pdf,application/pdf" tabindex="-1">
+
+        <div class="progress-container" id="progressContainer" role="status" aria-live="polite" hidden>
+            <div class="progress-header">
+                <span id="progressStatus">Uploading…</span>
+                <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress-bar-bg" id="progressBar" role="progressbar"
+                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+                 aria-label="Report ingestion progress">
+                <div class="progress-bar-fill" id="progressBarFill"></div>
+            </div>
+        </div>
+
+        <!-- Coverage / how it works -->
+        <section class="coverage-card" aria-labelledby="coverageTitle">
+            <div class="coverage-header">
+                <span class="coverage-kicker">Research coverage</span>
+                <h2 class="coverage-title" id="coverageTitle">Report to insight in three moves</h2>
+            </div>
+            <ol class="coverage-steps">
+                <li class="coverage-step">
+                    <span class="step-num" aria-hidden="true">1</span>
+                    <span class="step-text"><strong>Upload</strong> a corporate filing as PDF.</span>
+                </li>
+                <li class="coverage-step">
+                    <span class="step-num" aria-hidden="true">2</span>
+                    <span class="step-text"><strong>Extract</strong> KPIs, risks and growth drivers.</span>
+                </li>
+                <li class="coverage-step">
+                    <span class="step-num" aria-hidden="true">3</span>
+                    <span class="step-text"><strong>Ask</strong> the AI analyst about the data.</span>
+                </li>
+            </ol>
+            <div class="coverage-stats">
+                <div class="coverage-stat">
+                    <span class="coverage-stat-value">{{ total_companies }}</span>
+                    <span class="coverage-stat-label">Companies</span>
+                </div>
+                <div class="coverage-stat">
+                    <span class="coverage-stat-value">{{ total_reports }}</span>
+                    <span class="coverage-stat-label">Reports</span>
+                </div>
+            </div>
+        </section>
+
+        <div class="sidebar-footer">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>Azure AI Search + Azure OpenAI</span>
+        </div>
+    </aside>
+
+    <!-- ── Main panel ────────────────────────────────────────────────────── -->
+    <main class="main-content">
+        <header class="page-header">
+            <div class="page-title-group">
+                <span class="eyebrow">Financial intelligence</span>
+                <h1 class="page-title">Investor Intelligence Platform</h1>
+                <p class="page-subtitle">Real-time corporate insights, extracted KPIs and qualitative signals.</p>
+            </div>
+            <span class="status-pill">
+                <span class="status-dot" aria-hidden="true"></span>
+                Pipeline online
+            </span>
+        </header>
+
+        {% if metrics %}
+        <section class="kpi-grid" aria-label="Key financial metrics">
+            {{ kpi_card(metrics, 'revenue', 'Revenue', 'Total company revenue', 'revenue',
+                '<path d="M12 3v18"/><path d="M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H7"/>') }}
+            {{ kpi_card(metrics, 'net-income', 'Net Income', 'Profit after expenses', 'net_income',
+                '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>') }}
+            {{ kpi_card(metrics, 'operating-income', 'Operating Income', 'Earnings from operations', 'operating_income',
+                '<path d="M21 12a9 9 0 11-9-9"/><path d="M12 3v9h9"/>') }}
+            {{ kpi_card(metrics, 'cash-flow', 'Operating Cash Flow', 'Cash generated by operations', 'cash_flow',
+                '<path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/>') }}
+            {{ kpi_card(metrics, 'assets', 'Total Assets', 'Total economic resources', 'total_assets',
+                '<path d="M3 10h18"/><path d="M12 3l9 7H3l9-7z"/><path d="M5 10v10"/><path d="M19 10v10"/><path d="M9 20v-5h6v5"/>') }}
+            {{ kpi_card(metrics, 'liabilities', 'Total Liabilities', 'Outstanding obligations', 'total_liabilities',
+                '<path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6h6L5 7z"/><path d="M19 7l-3 6h6l-3-6z"/>') }}
+        </section>
+
+        <section class="deep-dive-section" aria-labelledby="deepDiveTitle">
+            <div class="section-header">
+                <div class="section-title-wrap">
+                    <span class="section-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                            <circle cx="12" cy="12" r="2.5"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 class="section-title" id="deepDiveTitle">Qualitative deep-dive</h2>
+                        <p class="section-subtitle">Signals extracted from the latest filing per company and year.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="deep-dive-card">
+                <div class="inspector-header">
+                    <div class="inspector-meta">
+                        <h3 class="inspector-title" id="inspectorCompanyName">Company insights</h3>
+                        <p class="inspector-year" id="inspectorYear">Fiscal year —</p>
+                    </div>
+                    <div class="company-selector">
+                        <label for="companySelect">Inspect company</label>
+                        <select id="companySelect" class="company-select">
+                            {% for row in metrics %}
+                                {% set key = (row.company or '') ~ '::' ~ (row.year or '') %}
+                                <option value="{{ key }}">{{ row.company or 'Unknown' }}{% if row.year %} · {{ row.year }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="qualitative-grid">
+                    <section class="qualitative-column" aria-labelledby="driversTitle">
+                        <h3 class="qual-col-title drivers-title" id="driversTitle">
+                            <span class="qual-col-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M13 7h8"/><path d="M21 7v8"/><path d="M21 7l-8 8-4-4-6 6"/>
+                                </svg>
+                            </span>
+                            <span>Top growth drivers</span>
+                        </h3>
+                        <div class="qual-list" id="growthDriversList">
+                            <p class="qual-empty">Select a company to see growth drivers.</p>
+                        </div>
+                    </section>
+
+                    <section class="qualitative-column qualitative-column--risk" aria-labelledby="risksTitle">
+                        <h3 class="qual-col-title risks-title" id="risksTitle">
+                            <span class="qual-col-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 9v2"/><path d="M12 15h.01"/>
+                                    <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                                </svg>
+                            </span>
+                            <span>Top risk factors</span>
+                        </h3>
+                        <div class="qual-list" id="riskFactorsList">
+                            <p class="qual-empty">Select a company to see risk factors.</p>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </section>
+        {% else %}
+        <section class="empty-state" aria-labelledby="emptyTitle">
+            <span class="empty-state-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 17v-2m3 2v-4m3 4v-6"/>
+                    <path d="M7 21h10a2 2 0 002-2V9l-6-6H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                    <path d="M13 3v6h6"/>
+                </svg>
+            </span>
+            <h2 class="empty-state-title" id="emptyTitle">No corporate data yet</h2>
+            <p class="empty-state-text">
+                Ingest your first company filing (10-K or 10-Q in PDF) from the left rail.
+                The pipeline parses the document, extracts financial metrics, risks and growth
+                drivers, then makes everything available to the AI analyst.
+            </p>
+            <ol class="empty-state-steps">
+                <li>Drop a PDF into the uploader</li>
+                <li>Wait for extraction to finish</li>
+                <li>Inspect KPIs and ask questions</li>
+            </ol>
+        </section>
+        {% endif %}
+    </main>
+
+    <!-- ── AI analyst panel ──────────────────────────────────────────────── -->
+    <aside class="chat-panel" id="chatPanel" aria-labelledby="chatPanelTitle">
+        <div class="chat-panel-header">
+            <div class="chat-panel-title">
+                <div class="chat-panel-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+                        <path d="M8 9h8"/><path d="M8 13h5"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="chat-header-text" id="chatPanelTitle">AI analyst</span>
+                    <span class="chat-header-sub">Ask about your financial data</span>
+                </div>
+            </div>
+            <button type="button" class="chat-panel-toggle" id="chatToggleBtn"
+                    aria-expanded="true" aria-controls="chatPanel" aria-label="Collapse AI analyst panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M13 5l7 7-7 7"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="chat-messages" id="chatMessages" aria-live="polite" aria-relevant="additions">
+            <div class="chat-msg bot-msg">
+                <div class="chat-avatar bot-avatar" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l1.9 4.6 4.6 1.9-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/>
+                        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
+                    </svg>
+                </div>
+                <div class="chat-bubble bot-bubble">
+                    <p>Hello — I'm your AI financial analyst. Ask me about revenue trends, margins, risk factors or growth drivers across the ingested reports.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="chat-input-area">
+            <div class="chat-context-bar">
+                <label class="chat-context-label" for="chatCompanySelect">Context</label>
+                <select id="chatCompanySelect" class="chat-context-select">
+                    <option value="">All companies</option>
+                    {% for row in metrics %}
+                        {% set key = (row.company or '') ~ '::' ~ (row.year or '') %}
+                        <option value="{{ key }}">{{ row.company or 'Unknown' }}{% if row.year %} · {{ row.year }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="chat-input-row">
+                <input type="text" id="chatInput" class="chat-text-input"
+                       placeholder="Ask about revenue, risk, growth…" autocomplete="off"
+                       aria-label="Question for the AI analyst">
+                <button type="button" id="sendBtn" class="chat-send-btn" aria-label="Send message">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </aside>
+</div>
+
+<!-- Collapsed chat tab (shown when the panel is closed) -->
+<button type="button" class="chat-collapsed-tab" id="chatCollapsedTab"
+        aria-controls="chatPanel" aria-label="Open AI analyst panel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+        <path d="M8 9h8"/><path d="M8 13h5"/>
+    </svg>
+    <span>AI Chat</span>
+</button>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- JSON bridge: every value is escaped by Jinja's tojson filter. -->
+<script id="company-data" type="application/json">
+{
+    {% for row in metrics %}
+    {% set key = (row.company or '') ~ '::' ~ (row.year or '') %}
+    {{ key | tojson }}: {
+        "company": {{ (row.company or '') | tojson }},
+        "year": {{ (row.year or '') | tojson }},
+        "revenue": {{ (row.revenue or '') | tojson }},
+        "net_income": {{ (row.net_income or '') | tojson }},
+        "operating_income": {{ (row.operating_income or '') | tojson }},
+        "cash_flow": {{ (row.cash_flow or '') | tojson }},
+        "total_assets": {{ (row.total_assets or '') | tojson }},
+        "total_liabilities": {{ (row.total_liabilities or '') | tojson }},
+        "growth_drivers": {{ (row.growth_drivers or '').split('\n') | tojson }},
+        "risk_factors": {{ (row.risk_factors or '').split('\n') | tojson }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+}
+</script>
+
+<script>
+(function () {
+    'use strict';
+
+    const ICONS = {
+        driver: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>',
+        risk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v2"/><path d="M12 15h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>',
+        success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>',
+        error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v2"/><path d="M12 15h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>',
+        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6"/><path d="M6 6l12 12"/></svg>',
+        user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/><path d="M4.5 20.1a7.5 7.5 0 0115 0"/></svg>',
+        bot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6 4.6 1.9-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>'
+    };
+
+    let companyData = {};
+    try {
+        companyData = JSON.parse(document.getElementById('company-data').textContent || '{}');
+    } catch (error) {
+        console.error('Could not parse company data bridge', error);
+    }
+
+    /* ── Formatting helpers ────────────────────────────────────────────── */
+
+    function parseNumericValue(value) {
+        if (!value) return 0;
+
+        let cleaned = String(value).replace(/[,$\s]/g, '').trim();
+        if (!cleaned) return 0;
+
+        let negative = false;
+        if (cleaned.startsWith('(') && cleaned.endsWith(')')) {
+            negative = true;
+            cleaned = cleaned.slice(1, -1);
+        } else if (cleaned.startsWith('-')) {
+            negative = true;
+            cleaned = cleaned.slice(1);
+        }
+
+        let multiplier = 1;
+        const suffix = cleaned.slice(-1).toUpperCase();
+        if (suffix === 'B') {
+            multiplier = 1e9;
+            cleaned = cleaned.slice(0, -1);
+        } else if (suffix === 'M') {
+            multiplier = 1e6;
+            cleaned = cleaned.slice(0, -1);
+        } else if (suffix === 'K') {
+            multiplier = 1e3;
+            cleaned = cleaned.slice(0, -1);
+        }
+
+        const number = parseFloat(cleaned.replace(/%/g, ''));
+        if (Number.isNaN(number)) return 0;
+
+        return (negative ? -number : number) * multiplier;
+    }
+
+    function splitLines(value) {
+        const source = Array.isArray(value) ? value : String(value || '').split('\n');
+        return source
+            .map(function (line) { return String(line).trim(); })
+            .filter(function (line) { return line.length > 0; });
+    }
+
+    /* ── KPI comparison bars ───────────────────────────────────────────── */
+
+    function initBars() {
+        document.querySelectorAll('.kpi-card').forEach(function (card) {
+            const rows = Array.from(card.querySelectorAll('.kpi-value-row'));
+            const values = rows.map(function (row) {
+                const number = row.querySelector('.kpi-number');
+                return parseNumericValue(number ? number.textContent : '');
+            });
+            const max = values.reduce(function (acc, value) {
+                return Math.max(acc, Math.abs(value));
+            }, 0);
+
+            rows.forEach(function (row, index) {
+                const fill = row.querySelector('.kpi-bar-fill');
+                if (!fill) return;
+
+                const value = values[index];
+                const percent = max > 0 ? Math.max(2, (Math.abs(value) / max) * 100) : 0;
+                fill.style.width = percent + '%';
+                row.classList.toggle('is-negative', value < 0);
+            });
+        });
+    }
+
+    /* ── Company inspector ─────────────────────────────────────────────── */
+
+    function renderQualList(containerId, values, kind) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        container.textContent = '';
+        const lines = splitLines(values);
+
+        if (lines.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'qual-empty';
+            empty.textContent = kind === 'driver'
+                ? 'No growth drivers parsed for this report.'
+                : 'No risk factors identified for this period.';
+            container.appendChild(empty);
+            return;
+        }
+
+        lines.forEach(function (line) {
+            const item = document.createElement('div');
+            item.className = 'qual-item';
+
+            const icon = document.createElement('span');
+            icon.className = 'qual-item-icon ' + kind + '-item-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.innerHTML = ICONS[kind];
+
+            const text = document.createElement('span');
+            text.className = 'qual-item-text';
+            text.textContent = line;
+
+            item.appendChild(icon);
+            item.appendChild(text);
+            container.appendChild(item);
+        });
+    }
+
+    function switchCompany(key) {
+        const data = companyData[key];
+        if (!data) return;
+
+        const nameEl = document.getElementById('inspectorCompanyName');
+        const yearEl = document.getElementById('inspectorYear');
+        if (nameEl) nameEl.textContent = data.company || 'Unknown';
+        if (yearEl) {
+            yearEl.textContent = data.year
+                ? 'Fiscal year ' + data.year
+                : 'Fiscal year —';
+        }
+
+        renderQualList('growthDriversList', data.growth_drivers, 'driver');
+        renderQualList('riskFactorsList', data.risk_factors, 'risk');
+    }
+
+    function initInspector() {
+        const select = document.getElementById('companySelect');
+        if (!select || select.options.length === 0) return;
+
+        switchCompany(select.value);
+        select.addEventListener('change', function () {
+            switchCompany(select.value);
+        });
+    }
+
+    /* ── Toasts ────────────────────────────────────────────────────────── */
+
+    function showToast(title, message, type) {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+
+        const variant = type === 'error' ? 'error' : 'success';
+        const toast = document.createElement('div');
+        toast.className = 'toast toast-' + variant;
+        toast.setAttribute('role', variant === 'error' ? 'alert' : 'status');
+
+        const icon = document.createElement('div');
+        icon.className = 'toast-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = ICONS[variant];
+
+        const content = document.createElement('div');
+        content.className = 'toast-content';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'toast-title';
+        titleEl.textContent = title;
+
+        const messageEl = document.createElement('div');
+        messageEl.className = 'toast-message';
+        messageEl.textContent = message;
+
+        content.appendChild(titleEl);
+        content.appendChild(messageEl);
+
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'toast-close';
+        close.setAttribute('aria-label', 'Dismiss notification');
+        close.innerHTML = ICONS.close;
+
+        let removed = false;
+        function dismiss() {
+            if (removed) return;
+            removed = true;
+            toast.classList.remove('show');
+            window.setTimeout(function () { toast.remove(); }, 350);
+        }
+
+        close.addEventListener('click', dismiss);
+
+        toast.appendChild(icon);
+        toast.appendChild(content);
+        toast.appendChild(close);
+        container.appendChild(toast);
+
+        window.requestAnimationFrame(function () {
+            toast.classList.add('show');
+        });
+        window.setTimeout(dismiss, 5200);
+    }
+
+    /* ── Upload pipeline ───────────────────────────────────────────────── */
+
+    function initUpload() {
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressBarFill = document.getElementById('progressBarFill');
+        const progressStatus = document.getElementById('progressStatus');
+        const progressPercent = document.getElementById('progressPercent');
+
+        if (!dropzone || !fileInput || !progressContainer) return;
+
+        function setProgress(value, label) {
+            const percent = Math.max(0, Math.min(100, Math.round(value)));
+            progressBarFill.style.width = percent + '%';
+            progressPercent.textContent = percent + '%';
+            progressStatus.textContent = label;
+            progressBar.setAttribute('aria-valuenow', String(percent));
+        }
+
+        function setBusy(busy) {
+            dropzone.classList.toggle('is-uploading', busy);
+            if (busy) {
+                dropzone.setAttribute('aria-busy', 'true');
+            } else {
+                dropzone.removeAttribute('aria-busy');
+            }
+        }
+
+        function finishUpload() {
+            setBusy(false);
+            progressContainer.hidden = true;
+            fileInput.value = '';
+        }
+
+        function openPicker() {
+            if (!dropzone.classList.contains('is-uploading')) {
+                fileInput.click();
+            }
+        }
+
+        function handleUpload(file) {
+            if (!/\.pdf$/i.test(file.name)) {
+                showToast('Invalid file type', 'Please upload a PDF financial report.', 'error');
+                fileInput.value = '';
+                return;
+            }
+            if (dropzone.classList.contains('is-uploading')) return;
+
+            setBusy(true);
+            progressContainer.hidden = false;
+            setProgress(0, 'Uploading ' + file.name + '…');
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/upload', true);
+
+            xhr.upload.onprogress = function (event) {
+                if (!event.lengthComputable) return;
+                setProgress((event.loaded / event.total) * 55, 'Uploading report…');
+            };
+
+            xhr.upload.onload = function () {
+                setProgress(60, 'Processing and extracting KPIs…');
+            };
+
+            xhr.onload = function () {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    let payload = {};
+                    try { payload = JSON.parse(xhr.responseText); } catch (error) { /* ignore */ }
+
+                    setProgress(100, 'Ingestion complete');
+                    const chunks = payload && payload.chunks_ingested;
+                    const message = (typeof chunks === 'number')
+                        ? chunks + ' chunks indexed successfully.'
+                        : 'Report processed successfully.';
+
+                    showToast('Ingestion complete', message, 'success');
+                    setBusy(false);
+                    window.setTimeout(function () { window.location.reload(); }, 1100);
+                    return;
+                }
+
+                finishUpload();
+                let detail = 'Error processing report.';
+                try {
+                    const response = JSON.parse(xhr.responseText);
+                    detail = response.detail || response.message || detail;
+                } catch (error) { /* ignore */ }
+                showToast('Ingestion failed', detail, 'error');
+            };
+
+            xhr.onerror = function () {
+                finishUpload();
+                showToast('Connection error', 'Could not reach the ingestion service.', 'error');
+            };
+
+            xhr.send(formData);
+        }
+
+        dropzone.addEventListener('click', openPicker);
+        dropzone.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openPicker();
+            }
+        });
+
+        ['dragenter', 'dragover'].forEach(function (name) {
+            dropzone.addEventListener(name, function (event) {
+                event.preventDefault();
+                dropzone.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(function (name) {
+            dropzone.addEventListener(name, function (event) {
+                event.preventDefault();
+                dropzone.classList.remove('dragover');
+            });
+        });
+
+        dropzone.addEventListener('drop', function (event) {
+            const files = event.dataTransfer ? event.dataTransfer.files : null;
+            if (files && files.length > 0) {
+                handleUpload(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', function () {
+            const file = fileInput.files && fileInput.files[0];
+            if (file) {
+                handleUpload(file);
+                fileInput.value = '';
+            } else {
+                fileInput.value = '';
+            }
+        });
+    }
+
+    /* ── Chat panel ────────────────────────────────────────────────────── */
+
+    let chatBusy = false;
+
+    function appendMessage(role, text, isError) {
+        const container = document.getElementById('chatMessages');
+        if (!container) return;
+
+        const message = document.createElement('div');
+        message.className = 'chat-msg ' + role + '-msg';
+
+        const avatar = document.createElement('div');
+        avatar.className = 'chat-avatar ' + role + '-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.innerHTML = role === 'user' ? ICONS.user : ICONS.bot;
+
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble ' + role + '-bubble' + (isError ? ' chat-bubble--error' : '');
+
+        const paragraph = document.createElement('p');
+        paragraph.textContent = text;
+
+        bubble.appendChild(paragraph);
+        message.appendChild(avatar);
+        message.appendChild(bubble);
+        container.appendChild(message);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    let typingCounter = 0;
+
+    function showTypingIndicator() {
+        const container = document.getElementById('chatMessages');
+        if (!container) return null;
+
+        const id = 'typing-' + (++typingCounter);
+        const message = document.createElement('div');
+        message.className = 'chat-msg bot-msg';
+        message.id = id;
+
+        const avatar = document.createElement('div');
+        avatar.className = 'chat-avatar bot-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.innerHTML = ICONS.bot;
+
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble bot-bubble typing-bubble';
+        bubble.setAttribute('aria-label', 'AI analyst is typing');
+        bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+
+        message.appendChild(avatar);
+        message.appendChild(bubble);
+        container.appendChild(message);
+        container.scrollTop = container.scrollHeight;
+        return id;
+    }
+
+    function removeTypingIndicator(id) {
+        if (!id) return;
+        const element = document.getElementById(id);
+        if (element) element.remove();
+    }
+
+    async function sendMessage() {
+        if (chatBusy) return;
+
+        const input = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const companySelect = document.getElementById('chatCompanySelect');
+        if (!input || !sendBtn) return;
+
+        const question = input.value.trim();
+        if (!question) return;
+
+        const selectedKey = companySelect ? companySelect.value : '';
+        const context = selectedKey ? companyData[selectedKey] : null;
+
+        const payload = { question: question };
+        if (context && context.company) {
+            payload.company = context.company;
+        }
+        if (context && context.year && !Number.isNaN(Number(context.year))) {
+            payload.year = Number(context.year);
+        }
+
+        appendMessage('user', question);
+        input.value = '';
+
+        chatBusy = true;
+        sendBtn.disabled = true;
+        sendBtn.setAttribute('aria-busy', 'true');
+        const typingId = showTypingIndicator();
+
+        try {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                let detail = 'Server error (' + response.status + ')';
+                try {
+                    const errorData = await response.json();
+                    if (errorData && errorData.detail) detail = errorData.detail;
+                } catch (error) { /* ignore */ }
+                appendMessage('bot', "I couldn't answer that: " + detail, true);
+                return;
+            }
+
+            const data = await response.json();
+            appendMessage('bot', data.answer || 'No response received.');
+        } catch (error) {
+            appendMessage(
+                'bot',
+                'Connection error: ' + error.message + '. Please make sure the server is running.',
+                true
+            );
+        } finally {
+            removeTypingIndicator(typingId);
+            chatBusy = false;
+            sendBtn.disabled = false;
+            sendBtn.removeAttribute('aria-busy');
+            input.focus();
+        }
+    }
+
+    function initChat() {
+        const input = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('sendBtn');
+
+        if (sendBtn) {
+            sendBtn.addEventListener('click', sendMessage);
+        }
+        if (input) {
+            input.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    sendMessage();
+                }
+            });
+        }
+    }
+
+    function setChatCollapsed(collapsed) {
+        const panel = document.getElementById('chatPanel');
+        const wrapper = document.getElementById('dashboardWrapper');
+        const tab = document.getElementById('chatCollapsedTab');
+        const toggle = document.getElementById('chatToggleBtn');
+        if (!panel || !wrapper || !tab) return;
+
+        panel.classList.toggle('collapsed', collapsed);
+        wrapper.classList.toggle('chat-collapsed', collapsed);
+        tab.classList.toggle('visible', collapsed);
+
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', String(!collapsed));
+            toggle.setAttribute(
+                'aria-label',
+                collapsed ? 'Open AI analyst panel' : 'Collapse AI analyst panel'
+            );
+        }
+    }
+
+    function initChatToggle() {
+        const toggle = document.getElementById('chatToggleBtn');
+        const panel = document.getElementById('chatPanel');
+        const tab = document.getElementById('chatCollapsedTab');
+
+        if (toggle && panel) {
+            toggle.addEventListener('click', function () {
+                setChatCollapsed(!panel.classList.contains('collapsed'));
+            });
+        }
+        if (tab) {
+            tab.addEventListener('click', function () {
+                setChatCollapsed(false);
+            });
+        }
+
+        const narrow = window.matchMedia('(max-width: 1280px)');
+        if (narrow.matches) {
+            setChatCollapsed(true);
+        }
+        if (typeof narrow.addEventListener === 'function') {
+            narrow.addEventListener('change', function (event) {
+                if (event.matches) setChatCollapsed(true);
+            });
+        }
+    }
+
+    /* ── Bootstrap ─────────────────────────────────────────────────────── */
+
+    document.addEventListener('DOMContentLoaded', function () {
+        initBars();
+        initInspector();
+        initUpload();
+        initChat();
+        initChatToggle();
+    });
+})();
+</script>
+
+</body>
+</html>

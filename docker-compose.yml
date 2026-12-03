@@ -1,0 +1,59 @@
+# Local PostgreSQL + pgAdmin for the Investor Intelligence platform.
+#
+# Compose loads the project's .env automatically. Values below use local-dev
+# defaults when the matching variable is not set.
+#
+# To point the app at this database, set these in .env:
+#   POSTGRES_HOST=localhost
+#   POSTGRES_PORT=5432
+#   POSTGRES_USER=financial_rag
+#   POSTGRES_PASSWORD=<same password used below>
+#   POSTGRES_DATABASE=financial_rag
+#
+# pgAdmin is available at http://localhost:5050. Register a server with:
+#   Host: postgres   Port: 5432
+#   Username/Password: the POSTGRES_USER / POSTGRES_PASSWORD values below.
+#
+# NOTE: database/postgres_sql.py connects with sslmode=require. A stock
+# Postgres container has SSL disabled, so local development needs either SSL
+# enabled on the container or sslmode relaxed in the application config.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: investor-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-financial_rag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-financial_rag}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./rdbms_data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DATABASE\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  pgadmin:
+    image: dpage/pgadmin4:9
+    container_name: investor-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-change-me}
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - ./rdbms_data/pgadmin:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  pgadmin_data:

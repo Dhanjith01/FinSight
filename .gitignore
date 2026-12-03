@@ -86,3 +86,6 @@ data/embeddings/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+rdbms_data/
+.agents/

@@ -30,7 +30,7 @@ def get_engine(database: str | None = None):
     connection_string = (
         f"postgresql+psycopg2://"
         f"{encoded_user}:{encoded_password}@{host}:{port}/{database}"
-        "?sslmode=require"
+        "?sslmode=prefer"
     )
 
     return create_engine(connection_string)
@@ -56,7 +56,7 @@ def create_database() -> None:
             database="postgres",
             user=user,
             password=password,
-            sslmode="require"
+            sslmode="prefer"
         )
         # Enable autocommit mode before executing CREATE DATABASE
         conn.autocommit = True
