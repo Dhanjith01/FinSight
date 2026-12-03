@@ -13,7 +13,7 @@ concrete implementation:
 ```
 ingestion/
 ├── interface.py                 # BaseIngester — top-level ingestion contract
-├── pdf_ingester.py              # PdfIngester — orchestrator (not implemented yet)
+├── pdf_ingester.py              # PdfIngester — orchestrator + metric extraction
 ├── pdf_converter/
 │   ├── interface.py             # BasePdfConverter
 │   └── pdf_converter.py         # PDFToMarkdownConverter
@@ -26,15 +26,18 @@ ingestion/
 
 ```
 data/raw_pdf/*.pdf
-        │   PDFToMarkdownConverter.convert_directory()
+        │   PDFToMarkdownConverter.convert_pdf()
         ▼
-data/markdown/*.md
+data/markdown/<stem>.md
         │   SemanticMarkdownChunker.chunk_file()
         ▼
 list[langchain_core.documents.Document]
-        │   PdfIngester.ingest_document(pdf_path, embeddings, vector_store)
+        │   AzureAISearchVectorStore.upload_chunks()
         ▼
-embeddings ──► vector store            (implementation pending)
+Azure AI Search index
+        │   FinancialMetricsExtractor.extract()
+        ▼
+FinancialMetrics ──► database.save_metrics()   (when company + year exist)
 ```
 
 ## Interfaces
@@ -128,9 +131,47 @@ for development.
 
 ### `PdfIngester` (`pdf_ingester.py`)
 
-Placeholder implementation of `BaseIngester`. Both methods currently have
-`pass` bodies and return `None`; the real pipeline (convert → chunk → embed →
-store) is not wired yet.
+Implementation of `BaseIngester`. Each document follows the full pipeline:
+
+1. `parse_company_year()` derives `(company, year)` from the filename. It
+   supports `2024_Apple.pdf` and `2024_AnnualReport_Apple.pdf` (year first,
+   company last), `Apple_2024.pdf` (company first, year second) and falls back
+   to the whole stem with an empty year.
+2. `PDFToMarkdownConverter.convert_pdf()` writes `data/markdown/<stem>.md`.
+3. `SemanticMarkdownChunker.chunk_file()` splits it into semantic chunks.
+4. `AzureAISearchVectorStore.upload_chunks()` writes the chunks with
+   `company`, `year` and `source_file` metadata.
+5. `FinancialMetricsExtractor.extract()` retrieves the freshly indexed chunks
+   and extracts `FinancialMetrics`.
+6. `database.save_metrics.save_metrics()` persists the result, but only when
+   both a company and an integer year were parsed. The import is lazy, so a
+   missing `database/` package logs a warning instead of failing ingestion.
+
+`ingest_document()` returns the number of chunks written. It receives
+`embeddings` and `vector_store` from the caller, while `ingest_directory()`
+builds both from the environment (after `load_dotenv()`) and sums the per-file
+chunk counts:
+
+| Variable | Purpose |
+| --- | --- |
+| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | Embedding deployment name |
+| `AZURE_OPENAI_ENDPOINT` | Azure OpenAI resource endpoint |
+| `AZURE_OPENAI_API_KEY` | Azure OpenAI key |
+| `AZURE_OPENAI_API_VERSION` | Azure OpenAI API version |
+| `AZURE_SEARCH_ENDPOINT` | Azure AI Search endpoint |
+| `AZURE_SEARCH_API_KEY` | Azure AI Search key |
+| `AZURE_SEARCH_INDEX_NAME` | Target index |
+
+```python
+from ingestion.pdf_ingester import PdfIngester
+
+# Builds embeddings/vector store from the environment.
+PdfIngester().ingest_directory("data/raw_pdf")
+```
+
+The extraction step imports `rag/`, `llm/` and `database/`, so ingestion now
+depends on the application layers at call time (the imports are deferred to
+keep this module importable on its own).
 
 ## Running the demo scripts
 
@@ -140,9 +181,13 @@ importable:
 ```powershell
 .\.venv\python.exe -m ingestion.pdf_converter.pdf_converter
 .\.venv\python.exe -m ingestion.chunker.semantic_chunker
+.\.venv\python.exe -m ingestion.pdf_ingester
 ```
 
 - The converter writes to `data/markdown/` from `data/raw_pdf/`.
+- The ingester scans `data/raw_pdf/`, then converts, chunks, uploads, extracts
+  metrics and persists them. It therefore needs the Azure OpenAI and Azure AI
+  Search settings above, plus whatever `database/` uses for PostgreSQL.
 - The chunker demo chunks `data/markdown/2024_Apple.md` and prints the first
   three chunks.
 - The first chunker run downloads `all-MiniLM-L6-v2` (~90 MB) into
@@ -159,6 +204,8 @@ importable:
 | `langchain-experimental` | `SemanticChunker` |
 | `langchain-huggingface` | free `HuggingFaceEmbeddings` demo |
 | `sentence-transformers` | local embedding model (via `langchain-huggingface`) |
+| `langchain-openai` | `AzureOpenAIEmbeddings` in `ingest_directory()` |
+| `python-dotenv` | `load_dotenv()` in `ingest_directory()` |
 
 See the repository `requirements.txt` for pins. The demo also pulls in
 `torch`/`transformers` transitively.
@@ -169,15 +216,15 @@ See the repository `requirements.txt` for pins. The demo also pulls in
 | --- | --- | --- | --- |
 | PDF conversion | `BasePdfConverter` | `PDFToMarkdownConverter` | Working |
 | Chunking | `BaseChunker` | `SemanticMarkdownChunker` | Working |
-| Orchestration | `BaseIngester` | `PdfIngester` | Stub |
+| Orchestration | `BaseIngester` | `PdfIngester` | Working |
 
 Next steps:
 
-1. Implement `PdfIngester` by composing the converter, chunker, embeddings and
-   vector store.
-2. Add a concrete embeddings/vector store layer outside this folder (or inject
+1. Add a concrete embeddings/vector store layer outside this folder (or inject
    one), then type the `Any` parameters.
-3. Consider replacing `SemanticChunker`; `langchain-experimental` is being
+2. Consider replacing `SemanticChunker`; `langchain-experimental` is being
    sunset and emits a `DeprecationWarning` on import.
-4. Add tests and persistent ingestion metadata (source path, page numbers) to
+3. Add tests and persistent ingestion metadata (source path, page numbers) to
    each chunk.
+4. Make metric extraction optional/configurable and decide whether a failed
+   extraction should abort an `ingest_directory()` batch.
