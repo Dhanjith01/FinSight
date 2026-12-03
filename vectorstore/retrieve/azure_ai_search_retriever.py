@@ -33,12 +33,13 @@ class AzureAISearchRetriever(BaseRetriever):
 
         Returns a list of SimpleNamespace objects with `page_content`.
         """
-        filter_expr = None
-        if company and year:
-            filter_expr = (
-                f"company eq '{company}' "
-                f"and year eq '{year}'"
-            )
+        conditions = []
+        if company:
+            conditions.append(f"company eq '{company}'")
+        if year is not None:
+            conditions.append(f"year eq '{year}'")
+        filter_expr = " and ".join(conditions) or None
+
         results = (
             self.client.search(
                 search_text=query,

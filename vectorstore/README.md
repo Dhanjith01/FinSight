@@ -132,16 +132,16 @@ model (for example 384 for `all-MiniLM-L6-v2`, 1536 for
 ### `AzureAISearchRetriever`
 
 Takes an existing `SearchClient` (usually `store.client`) and calls
-`client.search(...)`:
+`client.search(...)`. Each supplied filter is applied independently:
 
-- `company` **and** `year` provided → filter
-  `company eq '<company>' and year eq '<year>'`
-- otherwise → no filter
+- `company` only → `company eq '<company>'`
+- `year` only → `year eq '<year>'`
+- both → `company eq '<company>' and year eq '<year>'`
+- neither → no filter
 - each hit's `content` becomes `SimpleNamespace(page_content=...)`
 
-Note that the filter is only applied when both filters are supplied; passing
-just one ignores it. The `year` filter quotes the integer, matching how
-`upload_chunks` stores `year` as a string.
+The `year` filter quotes the integer, matching how `upload_chunks` stores
+`year` as a string.
 
 ## Relationship to `ingestion/`
 
@@ -177,8 +177,8 @@ development. See the repository `requirements.txt` for pins.
 2. **Vector search** — the retriever currently issues keyword (`search_text`)
    queries and does not use `content_vector`; switch to a `VectorizableTextQuery`
    for true semantic retrieval.
-3. **Filtering** — company and year must be supplied together; single-filter
-   queries silently search without filters.
+3. **Filtering** — filters are exact string matches; `company` is
+   case-sensitive and `year` must match the stored string form.
 4. **Idempotency** — every upload generates new UUIDs, so re-ingesting a file
    duplicates chunks; consider deterministic ids or delete-before-upload.
 5. **Batching** — Azure accepts at most 1000 documents per upload request; large
