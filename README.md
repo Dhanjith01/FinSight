@@ -1,4 +1,4 @@
-# Investor Intelligence — AI-Powered Financial Analyst
+# FinSight — AI-Powered Financial Intelligence
 
 An end-to-end financial document intelligence platform that ingests corporate reports (10-K/annual report PDFs), extracts structured KPIs with an LLM, and exposes the results through a dashboard and a RAG-powered chat analyst.
 
